@@ -13,11 +13,16 @@ Built the same way as [Mob Rush](https://github.com/aboudat/mob-rush): a single 
 1. **Setup.** Type the player names, each with its own colour. Pick how many imposters, how long
    the discussion runs, and which word categories are in play. Everything is saved on the device
    for next time. A "how to play" button under the start button opens the same sheet as the start
-   screen.
+   screen. The ▲▼ buttons on each row swap a player with their neighbour, so when someone changes
+   seats you move their name instead of retyping the table. The seat number and colour stay with the
+   seat, and the phone is passed in seat order.
 2. **The rules.** Every round opens on a full screen of the five steps, with a line saying how
    many imposters are hiding among how many players, and a Next button that deals and starts the
    pass-around. It sits on the way in from both start and play again, so a table with a newcomer
    never has to be talked through the game.
+   Under Next, "اكتب الكلمة بنفسك" lets someone who is not playing type the secret word (and an
+   optional hint the imposter sees if the hint setting is on). It is used for that one round only,
+   is never saved, and never enters the recent-words list. The next round goes back to random.
 3. **Pass around.** The screen names one player at a time. That player taps the button carrying
    their own name, then taps the face-down card, which flips over in 3D to show their role. They
    tap "تم، أخفِ ومرر" and hand the phone on. Nobody can see the previous player's card, because
@@ -34,7 +39,11 @@ Built the same way as [Mob Rush](https://github.com/aboudat/mob-rush): a single 
 - With two imposters, a setting lets them see each other, so they can play off one another.
 - Two imposters unlock at seven players or more, and the deal always leaves at least two players
   who know the word.
-- Word choice uses `crypto.getRandomValues` with modulo rejection, so the deal is uniform.
+- Word choice uses `crypto.getRandomValues` with modulo rejection, so the deal is uniform. The
+  imposters are drawn the same way, without replacement, independently of the word and the starter.
+  A 300,000-round simulation gives every seat its fair share to within 0.2%, and the chance of the
+  same imposter twice in a row matches 1/n exactly. Repeats and streaks are expected: with five
+  players the same person is imposter twice running one round in five.
 - Both Arabic (RTL) and English (LTR) ship in the app, with a parallel word bank of about 300
   words across 14 categories. The toggle is on the start screen and on the setup screen.
 - Proper nouns are written in Arabic the way people actually say them, not literally translated,

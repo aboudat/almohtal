@@ -166,6 +166,20 @@
                font-size:24px; cursor:pointer; line-height:1; font-family:inherit; }
   .prow .del:active { color:var(--danger); }
   .prow .del:disabled { opacity:.35; }
+  .prow .mv { flex:0 0 34px; height:44px; background:var(--surface); border:1px solid var(--line);
+              border-radius:12px; color:var(--dim); font-size:13px; cursor:pointer; font-family:inherit;
+              padding:0; line-height:1; }
+  .prow .mv:active { background:var(--brand-soft); color:var(--brand); }
+  .prow .mv:disabled { opacity:.3; }
+  .prow.moved input { border-color:var(--brand); }
+  .custombtn { margin-top:10px; }
+  .custombtn.set { background:var(--brand); color:#fff; }
+  .wfield { width:100%; background:var(--surface); border:1px solid var(--line); color:var(--ink);
+            font-size:20px; font-weight:800; font-family:inherit; padding:14px; border-radius:14px;
+            outline:none; text-align:center; margin-bottom:10px; }
+  .wfield.small { font-size:16px; font-weight:600; }
+  .wfield:focus { border-color:var(--brand); }
+  .sheet .box p.wnote { font-size:14px; font-weight:600; color:var(--dim); margin-bottom:14px; }
 
   .ghost { width:100%; background:var(--brand-soft); border:none; color:var(--brand);
            font-family:inherit; font-size:16px; font-weight:800; padding:15px; border-radius:14px;
@@ -561,6 +575,7 @@
   </div>
   <footer class="bot">
     <button id="rulesNext" class="primary" data-t="next"></button>
+    <button id="customBtn" class="ghost custombtn"></button>
   </footer>
 </section>
 
@@ -677,6 +692,18 @@
     <p id="sheetMsg"></p>
     <button id="confirmYes" class="danger"></button>
     <button id="confirmNo" class="quiet" data-t="cancel"></button>
+  </div>
+</div>
+
+<div class="sheet" id="wordSheet">
+  <div class="box">
+    <h3 data-t="customTitle"></h3>
+    <p class="wnote" data-t="customNote"></p>
+    <input id="customWord" class="wfield" type="text" maxlength="30" autocomplete="off" autocorrect="off" spellcheck="false">
+    <input id="customHint" class="wfield small" type="text" maxlength="24" autocomplete="off" spellcheck="false">
+    <button id="customSave" class="primary" data-t="customSave"></button>
+    <button id="customClear" class="quiet" data-t="customClear"></button>
+    <button id="customCancel" class="link" data-t="cancel"></button>
   </div>
 </div>
 
@@ -915,7 +942,18 @@ if ('serviceWorker' in navigator) {
       defPlayer:'لاعب',
       andJoin:' و ',
       backArrow:'→',
-      stepOf:(a,b) => 'لاعب ' + a + ' من ' + b
+      stepOf:(a,b) => 'لاعب ' + a + ' من ' + b,
+      customOpen:'✍️ اكتب الكلمة بنفسك',
+      customSet:'✓ كلمتك جاهزة لهذه الجولة · تعديل',
+      customTitle:'كلمة من عندك',
+      customNote:'لشخص لا يلعب: اكتب الكلمة بدون ما يشوفها أحد، وتُستخدم لهذه الجولة فقط بدل الكلمة العشوائية.',
+      customPh:'الكلمة السرية',
+      customHintPh:'الفئة أو التلميح (اختياري)',
+      customSave:'استخدم هذه الكلمة',
+      customClear:'إلغاء، ارجع للكلمة العشوائية',
+      customCat:'كلمة مخصصة',
+      moveUp:'تحريك للأعلى',
+      moveDown:'تحريك للأسفل'
     },
     en: {
       brand:'The Imposter',
@@ -988,7 +1026,18 @@ if ('serviceWorker' in navigator) {
       defPlayer:'Player',
       andJoin:' & ',
       backArrow:'←',
-      stepOf:(a,b) => 'Player ' + a + ' of ' + b
+      stepOf:(a,b) => 'Player ' + a + ' of ' + b,
+      customOpen:'✍️ Set the word yourself',
+      customSet:'✓ Your word is set for this round · Edit',
+      customTitle:'Your own word',
+      customNote:'For someone not playing: type the word without anyone seeing. It replaces the random word for this round only.',
+      customPh:'The secret word',
+      customHintPh:'Category or hint (optional)',
+      customSave:'Use this word',
+      customClear:'Remove it, use a random word',
+      customCat:'Custom word',
+      moveUp:'Move up',
+      moveDown:'Move down'
     }
   };
 
@@ -1007,7 +1056,8 @@ if ('serviceWorker' in navigator) {
     cats:CATEGORIES.map(c => c.id),
     recent:[],
     round:0,
-    roles:[], word:null, cat:null, idx:0, starter:0
+    roles:[], word:null, cat:null, idx:0, starter:0,
+    custom:null   // {word, hint} typed by a non-player, used for the next deal only, never saved
   };
 
   const t = k => STR[state.lang][k];
@@ -1168,6 +1218,18 @@ if ('serviceWorker' in navigator) {
   }
 
   /* ---------------- setup rendering ---------------- */
+  // swap two seats. the name moves, the seat number and colour stay with the seat,
+  // so the pass order follows whoever is sitting there now.
+  function movePlayer(from, to) {
+    if (to < 0 || to >= state.players.length) return;
+    const tmp = state.players[from];
+    state.players[from] = state.players[to];
+    state.players[to] = tmp;
+    save(); renderPlayers();
+    const row = $('playerList').children[to];
+    if (row) { row.classList.add('moved'); setTimeout(() => row.classList.remove('moved'), 500); }
+  }
+
   function renderPlayers() {
     const list = $('playerList');
     list.innerHTML = '';
@@ -1198,7 +1260,19 @@ if ('serviceWorker' in navigator) {
         save(); renderPlayers(); renderSegs(); validate();
       });
 
-      row.appendChild(dot); row.appendChild(inp); row.appendChild(del);
+      const mk = (txt, label, to) => {
+        const b = document.createElement('button');
+        b.className = 'mv';
+        b.textContent = txt;
+        b.setAttribute('aria-label', t(label));
+        b.disabled = to < 0 || to >= state.players.length;
+        b.addEventListener('click', () => movePlayer(i, to));
+        return b;
+      };
+      const up = mk('▲', 'moveUp', i - 1);
+      const down = mk('▼', 'moveDown', i + 1);
+
+      row.appendChild(dot); row.appendChild(inp); row.appendChild(up); row.appendChild(down); row.appendChild(del);
       list.appendChild(row);
     });
     $('addBtn').disabled = state.players.length >= MAX_PLAYERS;
@@ -1262,10 +1336,42 @@ if ('serviceWorker' in navigator) {
   // the rules, then Next deals and starts passing the phone
   function showRules(dir) {
     $('rulesLead').textContent = t('roundLine')(state.players.length, impCount());
+    renderCustomBtn();
     show('scr-rules', dir);
   }
 
-  function deal() {
+  function renderCustomBtn() {
+    const b = $('customBtn');
+    b.textContent = state.custom ? t('customSet') : t('customOpen');
+    b.classList.toggle('set', !!state.custom);
+  }
+
+  function openCustom() {
+    $('customWord').value = state.custom ? state.custom.word : '';
+    $('customHint').value = state.custom ? state.custom.hint : '';
+    $('customWord').placeholder = t('customPh');
+    $('customHint').placeholder = t('customHintPh');
+    $('customClear').style.display = state.custom ? '' : 'none';
+    $('wordSheet').classList.add('on');
+    setTimeout(() => $('customWord').focus(), 80);
+  }
+  function closeCustom() {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    $('wordSheet').classList.remove('on');
+    renderCustomBtn();
+  }
+
+  function pickWord() {
+    if (state.custom) {
+      // a word typed by a non-player: one round only, and it never enters the recent list
+      const c = state.custom;
+      const label = c.hint || null;
+      state.cat = { id:'custom', custom:true, hasHint:!!label,
+                    ar: label || STR.ar.customCat, en: label || STR.en.customCat };
+      state.word = [c.word, c.word];
+      state.custom = null;
+      return;
+    }
     // draw uniformly across every enabled word, skipping anything played recently
     const pool = [];
     CATEGORIES.forEach(c => {
@@ -1279,7 +1385,10 @@ if ('serviceWorker' in navigator) {
     state.word = pick.word;
     state.recent.push(pick.key);
     while (state.recent.length > RECENT_MAX) state.recent.shift();
+  }
 
+  function deal() {
+    pickWord();
     const n = state.players.length;
     const k = impCount();
     state.roles = new Array(n).fill(false);
@@ -1347,7 +1456,7 @@ if ('serviceWorker' in navigator) {
     if (state.roles[state.idx]) {
       front.classList.add('imp');
       add('imptitle', t('imposterTitle'));
-      if (state.hint) add('impchip', state.cat[state.lang]);
+      if (state.hint && (!state.cat.custom || state.cat.hasHint)) add('impchip', state.cat[state.lang]);
 
       const others = impostorIndexes().filter(i => i !== state.idx);
       if (state.partners && others.length) {
@@ -1632,6 +1741,18 @@ if ('serviceWorker' in navigator) {
   $('setupHow').addEventListener('click', () => $('howSheet').classList.add('on'));
   $('rulesBack').addEventListener('click', backToSetup);
   $('rulesNext').addEventListener('click', () => { deal(); playDeal(() => showPass(1)); });
+
+  $('customBtn').addEventListener('click', openCustom);
+  $('customCancel').addEventListener('click', closeCustom);
+  $('customClear').addEventListener('click', () => { state.custom = null; closeCustom(); });
+  $('customSave').addEventListener('click', () => {
+    const w = $('customWord').value.trim();
+    if (!w) { $('customWord').focus(); return; }
+    state.custom = { word:w, hint:$('customHint').value.trim() };
+    closeCustom();
+  });
+  $('customWord').addEventListener('keydown', e => { if (e.key === 'Enter') $('customHint').focus(); });
+  $('customHint').addEventListener('keydown', e => { if (e.key === 'Enter') $('customSave').click(); });
 
   $('imBtn').addEventListener('click', showCard);
   $('flip').addEventListener('click', flipCard);

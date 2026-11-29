@@ -1,4 +1,4 @@
-const CACHE = 'almohtal-v4';
+const CACHE = 'almohtal-v5';
 const ASSETS = [
   './',
   './index.html',
